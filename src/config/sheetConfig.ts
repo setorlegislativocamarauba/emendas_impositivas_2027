@@ -8,7 +8,7 @@
  */
 
 // Ano do exercício financeiro/legislativo
-export const EXERCICIO_ATUAL = '2026';
+export const EXERCICIO_ATUAL = '2027';
 
 // Link fixo do Google Sheets (caso deseje sincronizar com uma planilha online publicada)
 // Exemplo: 'https://docs.google.com/spreadsheets/d/SEU_ID/export?format=csv'
