@@ -15,6 +15,7 @@ import { parseEmendasData, fetchSheetCsv } from './utils/csvParser';
 import { exportToCSV, exportToExcel } from './utils/exportUtils';
 import { exportGeralPDF } from './utils/pdfExportService';
 import { Emenda, FiltrosState } from './types/emenda';
+import { findParlamentar, getVereadoresAtivos, normalizeName } from './utils/parlamentarService';
 import {
   EXERCICIO_ATUAL,
   FIXED_GOOGLE_SHEETS_URL,
@@ -135,7 +136,23 @@ export default function App() {
 
   // Distinct Filter options
   const autoresDisponiveis = useMemo(() => {
-    return Array.from(new Set(emendas.map((e) => e.vereador).filter(Boolean))).sort();
+    const autoresMap = new Map<string, string>();
+    const addAutor = (nome: string) => {
+      const clean = nome.trim();
+      if (!clean) return;
+      const info = findParlamentar(clean);
+      const key = info ? `id:${info.id}` : `nome:${normalizeName(clean)}`;
+      if (!autoresMap.has(key)) {
+        autoresMap.set(key, clean);
+      }
+    };
+
+    emendas.forEach((e) => {
+      if (e.vereador) addAutor(e.vereador);
+    });
+    getVereadoresAtivos().forEach((p) => addAutor(p.nomeParlamentar));
+
+    return Array.from(autoresMap.values()).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [emendas]);
 
   const areasDisponiveis = useMemo(() => {
@@ -166,8 +183,16 @@ export default function App() {
       }
 
       // Autor / Vereador
-      if (filtros.autor && emenda.vereador !== filtros.autor) {
-        return false;
+      if (filtros.autor) {
+        const infoFiltro = findParlamentar(filtros.autor);
+        const infoEmenda = findParlamentar(emenda.vereador);
+        const sameAutor =
+          infoFiltro && infoEmenda
+            ? infoFiltro.id === infoEmenda.id
+            : normalizeName(emenda.vereador) === normalizeName(filtros.autor);
+        if (!sameAutor) {
+          return false;
+        }
       }
 
       // Área
