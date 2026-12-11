@@ -1,13 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Share2,
   CheckCircle2,
+  Download,
+  ChevronDown,
+  Files,
+  FileText,
+  Loader2,
 } from 'lucide-react';
 import { EXERCICIO_ATUAL, PORTAL_TITULO, PORTAL_SUBTITULO } from '../config/sheetConfig';
 import { useCamaraLogo } from '../utils/logoManager';
+import { Emenda } from '../types/emenda';
+import { exportGeralPDF, exportTodosVereadoresSeparadosPDF } from '../utils/pdfExportService';
 
 interface HeaderProps {
   exercicio?: string;
+  emendas?: Emenda[];
   onRefreshData?: () => void;
   isLoading?: boolean;
   onQuickSearch?: (query: string) => void;
@@ -16,17 +24,71 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   exercicio = EXERCICIO_ATUAL,
+  emendas = [],
   onOpenConfigModal,
 }) => {
   const [showShareMenu, setShowShareMenu] = useState<boolean>(false);
+  const [showDownloadMenu, setShowDownloadMenu] = useState<boolean>(false);
+  const [isDownloadingBatch, setIsDownloadingBatch] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const downloadMenuRef = useRef<HTMLDivElement>(null);
   const { logo } = useCamaraLogo();
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (downloadMenuRef.current && !downloadMenuRef.current.contains(event.target as Node)) {
+        setShowDownloadMenu(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowDownloadMenu(false);
+        setShowShareMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
 
   const showNotification = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage(null);
     }, 3500);
+  };
+
+  const handleDownloadSeparadas = async () => {
+    setShowDownloadMenu(false);
+    if (isDownloadingBatch || emendas.length === 0) return;
+
+    setIsDownloadingBatch(true);
+    try {
+      const total = await exportTodosVereadoresSeparadosPDF(emendas, exercicio, (atual, qtd, vereador) => {
+        setToastMessage(`Baixando PDFs separados (${atual}/${qtd}): ${vereador}...`);
+      });
+      showNotification(`${total} relatórios individuais em PDF baixados com sucesso!`);
+    } catch (err) {
+      console.error('Erro ao baixar emendas separadas:', err);
+      showNotification('Não foi possível concluir o download dos relatórios separados.');
+    } finally {
+      setIsDownloadingBatch(false);
+    }
+  };
+
+  const handleDownloadJuntas = () => {
+    setShowDownloadMenu(false);
+    if (isDownloadingBatch || emendas.length === 0) return;
+
+    const ok = exportGeralPDF(emendas, exercicio);
+    if (ok) {
+      showNotification('Relatório completo com todas as emendas baixado com sucesso!');
+    } else {
+      showNotification('Não foi possível gerar o PDF consolidado.');
+    }
   };
 
   const handleShare = (platform: 'whatsapp' | 'facebook' | 'twitter' | 'copy') => {
@@ -40,8 +102,14 @@ export const Header: React.FC<HeaderProps> = ({
     } else if (platform === 'twitter') {
       window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`, '_blank');
     } else if (platform === 'copy') {
-      navigator.clipboard.writeText(url);
-      showNotification('Link copiado com sucesso para a área de transferência!');
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard
+          .writeText(url)
+          .then(() => showNotification('Link copiado com sucesso para a área de transferência!'))
+          .catch(() => showNotification('Copie o link diretamente na barra de endereço do navegador.'));
+      } else {
+        showNotification('Copie o link diretamente na barra de endereço do navegador.');
+      }
     }
     setShowShareMenu(false);
   };
@@ -130,29 +198,82 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Main Navigation Bar */}
       <nav className="bg-slate-900 text-white border-t border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-8">
-          <ul className="flex items-center gap-1 sm:gap-6 overflow-x-auto text-xs sm:text-sm font-semibold tracking-wide py-2.5">
+        <div className="max-w-7xl mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-2 py-2">
+          <ul className="flex items-center gap-1 sm:gap-6 overflow-x-auto text-xs sm:text-sm font-semibold tracking-wide py-0.5">
             <li>
-              <a href="#emendas" className="text-slate-300 hover:text-white px-2 py-1 rounded transition-colors">
+              <a href="#emendas" className="text-slate-300 hover:text-white px-2 py-1 rounded transition-colors whitespace-nowrap">
                 Início
               </a>
             </li>
             <li>
-              <a href="#graficos" className="text-slate-300 hover:text-white px-2 py-1 rounded transition-colors">
+              <a href="#graficos" className="text-slate-300 hover:text-white px-2 py-1 rounded transition-colors whitespace-nowrap">
                 Indicadores & Gráficos
               </a>
             </li>
             <li>
-              <a href="#destinos" className="text-slate-300 hover:text-white px-2 py-1 rounded transition-colors">
+              <a href="#destinos" className="text-slate-300 hover:text-white px-2 py-1 rounded transition-colors whitespace-nowrap">
                 Destino dos Recursos
               </a>
             </li>
             <li>
-              <a href="#autores" className="text-slate-300 hover:text-white px-2 py-1 rounded transition-colors">
+              <a href="#autores" className="text-slate-300 hover:text-white px-2 py-1 rounded transition-colors whitespace-nowrap">
                 Vereadores Autores
               </a>
             </li>
           </ul>
+
+          <div className="relative shrink-0" ref={downloadMenuRef}>
+            <button
+              type="button"
+              disabled={isDownloadingBatch || emendas.length === 0}
+              onClick={() => setShowDownloadMenu((prev) => !prev)}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
+            >
+              {isDownloadingBatch ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>Download de todas as emendas</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDownloadMenu ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showDownloadMenu && (
+              <div className="absolute right-0 top-full mt-2 w-72 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50">
+                <button
+                  type="button"
+                  onClick={handleDownloadSeparadas}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-blue-50 flex items-start gap-2.5 transition-colors cursor-pointer"
+                >
+                  <Files className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="block text-xs font-bold text-slate-900">
+                      Baixar todas as emendas separadas
+                    </span>
+                    <span className="block text-[11px] text-slate-500">
+                      Download automático de 1 PDF por vereador
+                    </span>
+                  </div>
+                </button>
+                <hr className="my-1 border-slate-100" />
+                <button
+                  type="button"
+                  onClick={handleDownloadJuntas}
+                  className="w-full px-3.5 py-2.5 text-left hover:bg-blue-50 flex items-start gap-2.5 transition-colors cursor-pointer"
+                >
+                  <FileText className="w-4 h-4 text-indigo-700 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="block text-xs font-bold text-slate-900">
+                      Baixar todas as emendas juntas
+                    </span>
+                    <span className="block text-[11px] text-slate-500">
+                      Download automático de 1 PDF único consolidado
+                    </span>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </nav>
 

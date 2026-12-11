@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { findParlamentar, getInitials } from '../utils/parlamentarService';
 
 interface ParlamentarAvatarProps {
@@ -27,6 +27,10 @@ export const ParlamentarAvatar: React.FC<ParlamentarAvatarProps> = ({
 
   // Fallback stages: 0 = local file, 1 = SAPL remote URL, 2 = initials fallback
   const [stage, setStage] = useState<number>(0);
+
+  useEffect(() => {
+    setStage(0);
+  }, [nome]);
 
   const photoSrc =
     stage === 0

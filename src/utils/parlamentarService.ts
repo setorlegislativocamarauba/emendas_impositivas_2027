@@ -221,7 +221,8 @@ export const PARLAMENTARES_UBA: ParlamentarInfo[] = [
     nomeParlamentar: 'Angela Cristina de Avelar Simões',
     nomeCompleto: 'Angela Cristina de Avelar Simões',
     aliases: ['angela cristina de avelar simoes', 'angela simoes', 'angela cristina'],
-    ativo: true,
+    // Suplente: a Câmara Municipal de Ubá possui 15 vereadores titulares em exercício
+    ativo: false,
     fotoLocal: '',
     fotoSapl: '',
     saplUrl: 'https://sapl.uba.mg.leg.br/parlamentar/116',
@@ -401,4 +402,11 @@ export function findParlamentar(rawName: string): ParlamentarInfo | undefined {
   }
 
   return undefined;
+}
+
+/**
+ * Retorna a lista oficial dos 15 vereadores titulares em exercício
+ */
+export function getVereadoresAtivos(): ParlamentarInfo[] {
+  return PARLAMENTARES_UBA.filter((p) => p.ativo);
 }

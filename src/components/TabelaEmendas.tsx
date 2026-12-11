@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Search,
   LayoutList,
@@ -29,6 +29,11 @@ export const TabelaEmendas: React.FC<TabelaEmendasProps> = ({ emendas, onOpenDet
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(15);
+
+  // Reset pagination when external filtered list changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [emendas]);
 
   // Filter with local search
   const filtered = emendas.filter((e) => {
@@ -75,7 +80,8 @@ export const TabelaEmendas: React.FC<TabelaEmendasProps> = ({ emendas, onOpenDet
 
   // Pagination
   const totalPages = Math.ceil(sorted.length / pageSize) || 1;
-  const startIndex = (currentPage - 1) * pageSize;
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
   const paginated = sorted.slice(startIndex, startIndex + pageSize);
 
   return (
@@ -385,24 +391,24 @@ export const TabelaEmendas: React.FC<TabelaEmendasProps> = ({ emendas, onOpenDet
             <option value={100}>100</option>
           </select>
           <span>
-            Mostrando {startIndex + 1} a {Math.min(startIndex + pageSize, sorted.length)} de {sorted.length}
+            Mostrando {sorted.length === 0 ? 0 : startIndex + 1} a {Math.min(startIndex + pageSize, sorted.length)} de {sorted.length}
           </span>
         </div>
 
         <div className="flex items-center gap-1">
           <button
-            onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-            disabled={currentPage === 1}
+            onClick={() => setCurrentPage((p) => Math.max(Math.min(p, totalPages) - 1, 1))}
+            disabled={safePage === 1}
             className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span className="px-3 font-semibold text-slate-700">
-            Página {currentPage} de {totalPages}
+            Página {safePage} de {totalPages}
           </span>
           <button
-            onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-            disabled={currentPage === totalPages}
+            onClick={() => setCurrentPage((p) => Math.min(Math.min(p, totalPages) + 1, totalPages))}
+            disabled={safePage === totalPages}
             className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />

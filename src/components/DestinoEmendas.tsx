@@ -1,7 +1,7 @@
 import React from 'react';
 import { Building2, Heart, Wrench, ShieldAlert, Users, ArrowRight } from 'lucide-react';
 import { Emenda } from '../types/emenda';
-import { formatCurrency } from '../utils/csvParser';
+import { formatCurrency, getBaseEmendasForTotal } from '../utils/csvParser';
 
 interface DestinoEmendasProps {
   emendas: Emenda[];
@@ -12,7 +12,8 @@ export const DestinoEmendas: React.FC<DestinoEmendasProps> = ({ emendas, onSelec
   // Aggregate by destination entity/neighborhood
   const map = new Map<string, { total: number; count: number; autores: Set<string>; areas: Set<string> }>();
 
-  emendas.forEach((e) => {
+  const baseEmendas = getBaseEmendasForTotal(emendas);
+  baseEmendas.forEach((e) => {
     const nome = e.entidadeBeneficiada || 'Outras Ações';
     const cur = map.get(nome) || {
       total: 0,

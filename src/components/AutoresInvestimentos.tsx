@@ -3,7 +3,7 @@ import { Users, ArrowUpRight, ExternalLink, FileText } from 'lucide-react';
 import { Emenda } from '../types/emenda';
 import { formatCurrency } from '../utils/csvParser';
 import { ParlamentarAvatar } from './ParlamentarAvatar';
-import { findParlamentar } from '../utils/parlamentarService';
+import { findParlamentar, getVereadoresAtivos, normalizeName } from '../utils/parlamentarService';
 
 interface AutoresInvestimentosProps {
   emendas: Emenda[];
@@ -18,10 +18,16 @@ export const AutoresInvestimentos: React.FC<AutoresInvestimentosProps> = ({
   onSelectAutor,
   autorSelecionado,
 }) => {
+  const getAutorKey = (nome: string) => {
+    const info = findParlamentar(nome);
+    return info ? `id:${info.id}` : `nome:${normalizeName(nome)}`;
+  };
+
   // Aggregate data per council member based on Column M (Valor Previsto)
   const autoresMap = new Map<
     string,
     {
+      nome: string;
       total: number;
       totalSaude: number;
       countOrig: number;
@@ -32,7 +38,9 @@ export const AutoresInvestimentos: React.FC<AutoresInvestimentosProps> = ({
 
   emendas.forEach((e) => {
     if (!e.vereador) return;
-    const cur = autoresMap.get(e.vereador) || {
+    const key = getAutorKey(e.vereador);
+    const cur = autoresMap.get(key) || {
+      nome: e.vereador,
       total: 0,
       totalSaude: 0,
       countOrig: 0,
@@ -54,13 +62,29 @@ export const AutoresInvestimentos: React.FC<AutoresInvestimentosProps> = ({
     }
     cur.emendas.push(e);
 
-    autoresMap.set(e.vereador, cur);
+    autoresMap.set(key, cur);
+  });
+
+  // Garante que todos os 15 vereadores em exercício sejam exibidos mesmo antes do lançamento na planilha
+  getVereadoresAtivos().forEach((parlamentar) => {
+    const key = `id:${parlamentar.id}`;
+    if (!autoresMap.has(key)) {
+      autoresMap.set(key, {
+        nome: parlamentar.nomeParlamentar,
+        total: 0,
+        totalSaude: 0,
+        countOrig: 0,
+        countRem: 0,
+        emendas: [],
+      });
+    }
   });
 
   // Preserve the exact sequence of council members from the spreadsheet
   const autores = Array.from(autoresMap.entries())
-    .map(([nome, data]) => ({
-      nome,
+    .map(([key, data]) => ({
+      key,
+      nome: data.nome,
       total: data.total,
       totalSaude: data.totalSaude,
       countOrig: data.countOrig,
@@ -83,7 +107,7 @@ export const AutoresInvestimentos: React.FC<AutoresInvestimentosProps> = ({
             Autores de Investimentos
           </h3>
           <p className="text-slate-500 text-xs">
-            Cota igualitária de R$ 618.186,00 por vereador. Clique no vereador para ver todas as suas emendas, imprimir ou salvar em PDF.
+            Valor da Emenda Parlamentar Impositiva para o exercício de 2027: R$ 551.682,15. Clique no vereador para ver todas as suas emendas, imprimir ou salvar em PDF.
           </p>
         </div>
         <span className="text-xs text-slate-500 bg-slate-50 px-3 py-1 rounded-full border border-slate-200">
@@ -93,7 +117,10 @@ export const AutoresInvestimentos: React.FC<AutoresInvestimentosProps> = ({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
         {autores.map((parlamentar) => {
-          const isSelected = autorSelecionado === parlamentar.nome;
+          const isSelected = Boolean(
+            autorSelecionado &&
+              (autorSelecionado === parlamentar.nome || getAutorKey(autorSelecionado) === parlamentar.key)
+          );
           const metaSaude = parlamentar.percentualSaude >= 50;
 
           return (

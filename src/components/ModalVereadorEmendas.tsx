@@ -15,10 +15,10 @@ import {
 import { Emenda } from '../types/emenda';
 import { formatCurrency } from '../utils/csvParser';
 import { exportToCSV, exportToExcel } from '../utils/exportUtils';
-import { exportVereadorPDF } from '../utils/pdfExportService';
+import { computeVereadorMetricas, exportVereadorPDF } from '../utils/pdfExportService';
 import { useCamaraLogo } from '../utils/logoManager';
 import { ParlamentarAvatar } from './ParlamentarAvatar';
-import { findParlamentar } from '../utils/parlamentarService';
+import { findParlamentar, normalizeName } from '../utils/parlamentarService';
 import { EXERCICIO_ATUAL } from '../config/sheetConfig';
 
 interface ModalVereadorEmendasProps {
@@ -44,52 +44,18 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
   // Filter amendments belonging to this council member
   const emendasDoVereador = useMemo(() => {
     if (!vereadorNome) return [];
-    return emendas.filter((e) => e.vereador === vereadorNome);
+    const targetInfo = findParlamentar(vereadorNome);
+    const targetClean = normalizeName(vereadorNome);
+    return emendas.filter((e) => {
+      if (e.vereador === vereadorNome) return true;
+      const info = findParlamentar(e.vereador);
+      if (targetInfo && info) return info.id === targetInfo.id;
+      return normalizeName(e.vereador) === targetClean;
+    });
   }, [emendas, vereadorNome]);
 
   // Calculations for KPI summary
-  const metricas = useMemo(() => {
-    let totalPrevisto = 0;
-    let totalSaude = 0;
-    let countOrig = 0;
-    let countRem = 0;
-    let comImpedimento = 0;
-    const entidadesSet = new Set<string>();
-
-    emendasDoVereador.forEach((e) => {
-      if (!e.isNovaEmenda) {
-        totalPrevisto += e.valorPrevisto;
-        countOrig += 1;
-      } else {
-        countRem += 1;
-      }
-
-      if (e.area.toLowerCase().includes('saúde') || e.area.toLowerCase().includes('saude')) {
-        totalSaude += e.valorPrevisto;
-      }
-
-      if (e.entidadeBeneficiada && e.entidadeBeneficiada.trim()) {
-        entidadesSet.add(e.entidadeBeneficiada.trim());
-      }
-
-      if (e.temImpedimentoTecnico) {
-        comImpedimento += 1;
-      }
-    });
-
-    const percentualSaude = totalPrevisto > 0 ? (totalSaude / totalPrevisto) * 100 : 0;
-
-    return {
-      totalPrevisto,
-      totalSaude,
-      percentualSaude,
-      countOrig,
-      countRem,
-      totalEmendas: emendasDoVereador.length,
-      comImpedimento,
-      totalEntidades: entidadesSet.size,
-    };
-  }, [emendasDoVereador]);
+  const metricas = useMemo(() => computeVereadorMetricas(emendasDoVereador), [emendasDoVereador]);
 
   // Filtered by search & area
   const emendasFiltradas = useMemo(() => {
@@ -577,11 +543,12 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
           <thead>
             <tr className="bg-slate-200 text-slate-900 font-bold border-b-2 border-slate-800">
               <th className="p-2 text-center w-12">N.º</th>
-              <th className="p-2 text-left w-32">Área</th>
+              <th className="p-2 text-left w-28">Área</th>
+              <th className="p-2 text-left w-28">Natureza da Despesa</th>
               <th className="p-2 text-left">Objeto / Finalidade</th>
               <th className="p-2 text-right w-24">Valor (R$)</th>
               <th className="p-2 text-center w-24">Impedimento Técnico</th>
-              <th className="p-2 text-left w-48">Razões Técnicas para o Impedimento</th>
+              <th className="p-2 text-left w-44">Razões Técnicas para o Impedimento</th>
             </tr>
           </thead>
           <tbody>
@@ -589,6 +556,7 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
               <tr key={i} className="border-b border-slate-300">
                 <td className="p-2 text-center font-bold">{e.numero}</td>
                 <td className="p-2 font-medium">{e.area}</td>
+                <td className="p-2">{e.tipoDespesa || '-'}</td>
                 <td className="p-2 text-[11px] leading-snug">{e.objeto}</td>
                 <td className="p-2 text-right font-mono font-bold whitespace-nowrap">
                   {e.valorPrevistoFormatado}
@@ -605,14 +573,12 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
                 </td>
               </tr>
             ))}
-          </tbody>
-          <tfoot>
             <tr className="bg-slate-100 font-bold border-t-2 border-slate-800">
-              <td colSpan={3} className="p-2 text-right">TOTAL DESTINADO:</td>
+              <td colSpan={4} className="p-2 text-right">TOTAL DESTINADO:</td>
               <td className="p-2 text-right font-mono font-black">{formatCurrency(metricas.totalPrevisto)}</td>
               <td colSpan={2}></td>
             </tr>
-          </tfoot>
+          </tbody>
         </table>
 
         {/* Footer print note */}

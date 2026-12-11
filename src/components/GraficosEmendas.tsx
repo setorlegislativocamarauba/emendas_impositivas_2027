@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { PieChart, Layers, ChevronDown, ChevronUp } from 'lucide-react';
 import { Emenda } from '../types/emenda';
-import { formatCurrency } from '../utils/csvParser';
+import { formatCurrency, getBaseEmendasForTotal } from '../utils/csvParser';
 
 interface GraficosEmendasProps {
   emendas: Emenda[];
@@ -22,7 +22,8 @@ export const GraficosEmendas: React.FC<GraficosEmendasProps> = ({
   // Aggregate by Beneficiary Entity
   const entidadeMap = new Map<string, { total: number; count: number }>();
 
-  emendas.forEach((e) => {
+  const baseEmendas = getBaseEmendasForTotal(emendas);
+  baseEmendas.forEach((e) => {
     // Area
     if (e.area) {
       const cur = areaMap.get(e.area) || { total: 0, count: 0 };

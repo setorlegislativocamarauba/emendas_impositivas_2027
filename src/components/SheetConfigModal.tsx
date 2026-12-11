@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, FileSpreadsheet, CheckCircle2, AlertCircle, RefreshCw, Link as LinkIcon, HelpCircle, Code } from 'lucide-react';
 
 interface SheetConfigModalProps {
@@ -26,6 +26,10 @@ export const SheetConfigModal: React.FC<SheetConfigModalProps> = ({
 }) => {
   const [inputUrl, setInputUrl] = useState<string>(currentUrl);
   const [showInstructions, setShowInstructions] = useState<boolean>(false);
+
+  useEffect(() => {
+    setInputUrl(currentUrl);
+  }, [currentUrl, isOpen]);
 
   if (!isOpen) return null;
 

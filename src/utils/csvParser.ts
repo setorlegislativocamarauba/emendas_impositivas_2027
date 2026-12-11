@@ -3,17 +3,42 @@ import { Emenda } from '../types/emenda';
 
 
 /**
+ * Returns the subset of amendments used for financial totals without double-counting remanejamentos.
+ */
+export function getBaseEmendasForTotal(emendas: Emenda[]): Emenda[] {
+  const isOnlyNovas = emendas.length > 0 && emendas.every((e) => e.isNovaEmenda);
+  return isOnlyNovas ? emendas : emendas.filter((e) => !e.isNovaEmenda);
+}
+
+/**
  * Parses numeric currency values from Brazilian real strings like "R$ 150.093,00" or "R$ 7.899,60"
  */
 export function parseCurrency(val: string | undefined | null): number {
   if (!val) return 0;
-  let clean = String(val).replace(/R\$/gi, '').trim();
+  let clean = String(val).replace(/\u00A0/g, ' ').replace(/R\$/gi, '').trim();
+  if (!clean) return 0;
+  if (clean.includes('=')) {
+    const rightSide = clean.split('=').pop();
+    if (rightSide && rightSide.trim()) {
+      return parseCurrency(rightSide);
+    }
+  }
   if (clean.includes('+')) {
     const parts = clean.split('+');
     return parts.reduce((acc, p) => acc + parseCurrency(p), 0);
   }
-  // Remove thousand dots, convert decimal comma to dot
-  clean = clean.replace(/\./g, '').replace(',', '.');
+  // Keep only digits, sign, dot, and comma
+  clean = clean.replace(/[^\d.,-]/g, '');
+  if (!clean) return 0;
+  if (clean.includes(',')) {
+    // Brazilian format: dots are thousand separators, comma is decimal
+    clean = clean.replace(/\./g, '').replace(',', '.');
+  } else if ((clean.match(/\./g) || []).length === 1 && /\.\d{1,2}$/.test(clean)) {
+    // Plain decimal format (e.g. "15000.50")
+  } else {
+    // Dots as thousand separators (e.g. "15.000")
+    clean = clean.replace(/\./g, '');
+  }
   const num = parseFloat(clean);
   return isNaN(num) ? 0 : num;
 }
@@ -181,8 +206,20 @@ export function parseEmendasData(csvText: string): Emenda[] {
 
   if (headerRowIndex !== -1) {
     const header = rows[headerRowIndex];
+    let foundVereador = false;
+    let foundRemVereador = false;
+    let foundNumero = false;
+    let foundRemNumero = false;
+    let foundPalavraChave = false;
+    let foundPrograma = false;
+    let foundAcao = false;
+    let foundValorPrevisto = false;
+    let foundRemValor = false;
+    let foundRazoes = false;
+
     header.forEach((rawCol, idx) => {
       const col = rawCol.toLowerCase().trim();
+      if (!col) return;
 
       // Emenda Executada (Coluna AF / Coluna 31 na planilha de 2026, ou Confirmação de Execução)
       if (
@@ -206,10 +243,12 @@ export function parseEmendasData(csvText: string): Emenda[] {
       }
       // Vereador (First occurrence is primary, second is remanejamento)
       else if (col.includes('vereador') || col.includes('parlamentar') || col.includes('autor')) {
-        if (colIdxVereador === 1 && idx !== 1) {
+        if (!foundVereador) {
           colIdxVereador = idx;
-        } else if (idx > colIdxVereador && (remIdxVereador === 16 || remIdxVereador <= colIdxVereador)) {
+          foundVereador = true;
+        } else if (!foundRemVereador && idx > colIdxVereador) {
           remIdxVereador = idx;
+          foundRemVereador = true;
         }
       }
       // N.º Emenda (exclui Número do Empenho e Emenda Executada)
@@ -221,41 +260,55 @@ export function parseEmendasData(csvText: string): Emenda[] {
           (col.includes('número') && !col.includes('empenho')) ||
           (col.includes('emenda') && !col.includes('objeto')))
       ) {
-        if (colIdxNumero === 2 && idx !== 2) {
+        if (!foundNumero) {
           colIdxNumero = idx;
-        } else if (idx > colIdxNumero && (remIdxNumero === 17 || remIdxNumero <= colIdxNumero)) {
+          foundNumero = true;
+        } else if (!foundRemNumero && idx > colIdxNumero) {
           remIdxNumero = idx;
+          foundRemNumero = true;
         }
       }
       // Palavra-Chave
       else if (col.includes('palavra') || col.includes('chave') || col.includes('termo')) {
-        if (colIdxPalavraChave === 3 && idx !== 3) colIdxPalavraChave = idx;
-        else if (idx > colIdxPalavraChave) remIdxPalavra = idx;
+        if (!foundPalavraChave) {
+          colIdxPalavraChave = idx;
+          foundPalavraChave = true;
+        } else if (idx > colIdxPalavraChave) {
+          remIdxPalavra = idx;
+        }
       }
       // Área
       else if (col.includes('área') || col.includes('area')) {
-        if (col.includes('remanejamento')) remIdxArea = idx;
+        if (col.includes('remanejamento') || idx > 13) remIdxArea = idx;
         else colIdxArea = idx;
       }
       // Tipo de Despesa / Natureza da Despesa
-      else if (col.includes('tipo') || col.includes('despesa') || col.includes('natureza')) {
-        if (col.includes('remanejamento')) remIdxTipoDespesa = idx;
+      else if (col.includes('despesa') || col.includes('natureza') || (col.includes('tipo') && !col.includes('impedimento'))) {
+        if (col.includes('remanejamento') || idx > 13) remIdxTipoDespesa = idx;
         else colIdxTipoDespesa = idx;
       }
       // Objeto da Emenda
       else if (col.includes('objeto') || col.includes('descrição') || col.includes('descricao')) {
-        if (col.includes('remanejamento')) remIdxObjeto = idx;
+        if (col.includes('remanejamento') || idx > 13) remIdxObjeto = idx;
         else colIdxObjeto = idx;
       }
       // Programa
       else if (col.includes('programa')) {
-        if (colIdxPrograma === 7) colIdxPrograma = idx;
-        else remIdxPrograma = idx;
+        if (!foundPrograma && idx <= 14) {
+          colIdxPrograma = idx;
+          foundPrograma = true;
+        } else if (idx > 14) {
+          remIdxPrograma = idx;
+        }
       }
       // Ação
       else if (col.includes('ação') || col.includes('acao')) {
-        if (colIdxAcao === 8) colIdxAcao = idx;
-        else remIdxAcao = idx;
+        if (!foundAcao && idx <= 14) {
+          colIdxAcao = idx;
+          foundAcao = true;
+        } else if (idx > 14) {
+          remIdxAcao = idx;
+        }
       }
       // Ficha de Anulação / Fichas Criadas (somente bloco principal)
       else if (idx <= 14 && (col.includes('anula') || (col.includes('ficha') && !col.includes('nova')))) {
@@ -267,42 +320,35 @@ export function parseEmendasData(csvText: string): Emenda[] {
       }
       // Valor Previsto (Coluna M no Google Sheets / Coluna 11 no CSV)
       else if (
-        col.includes('valor previsto') ||
-        (col.includes('previsto') && col.includes('valor')) ||
-        (col === 'valor' && idx <= 13)
+        !foundValorPrevisto &&
+        (col.includes('valor previsto') ||
+          (col.includes('previsto') && col.includes('valor')) ||
+          (col === 'valor' && idx <= 13))
       ) {
         colIdxValorPrevisto = idx;
+        foundValorPrevisto = true;
       }
       // Receita Corrente Líquida
       else if (col.includes('receita') || col.includes('corrente') || col.includes('rcl')) {
         colIdxRCL = idx;
       }
-      // Valor do Remanejamento (Coluna X no Google Sheets)
-      else if ((col === 'valor' || col.includes('valor')) && idx > 13) {
+      // Valor do Remanejamento (Coluna X/Z no Google Sheets)
+      else if (!foundRemValor && (col === 'valor' || col.includes('remanejamento')) && idx > 13) {
         remIdxValor = idx;
+        foundRemValor = true;
       }
       // Impedimento Técnico (ignora "Novo Impedimento Identificado" após remanejamento)
       else if (col.includes('impedimento') && !col.includes('raz') && !col.includes('novo') && idx <= 16) {
         colIdxImpedimento = idx;
       }
-      // Razões Técnicas
-      else if (col.includes('raz') || col.includes('justificativa')) {
+      // Razões Técnicas (somente bloco principal)
+      else if (!foundRazoes && idx <= 16 && (col.includes('raz') || col.includes('justificativa'))) {
         colIdxRazoes = idx;
+        foundRazoes = true;
       }
       // Saneamento
       else if (col.includes('saneamento')) {
         remIdxSaneamento = idx;
-      }
-      // Emenda Executada (Coluna AF / Coluna 31 ou Confirmação de Execução)
-      else if (
-        col.includes('executada') ||
-        col.includes('emenda executada') ||
-        (col.includes('execu') && col.includes('emenda')) ||
-        (col.includes('confirma') && col.includes('execu')) ||
-        col === 'sim/não' ||
-        col === 'sim/nao'
-      ) {
-        colIdxEmendaExecutada = idx;
       }
     });
   }
@@ -373,16 +419,25 @@ export function parseEmendasData(csvText: string): Emenda[] {
 
     let activeVereador = colVereador || remVereador;
 
+    // Skip explicit summary/total rows or empty rows BEFORE inheriting lastKnownVereador
+    const summaryText = `${colIdentificador} ${activeVereador} ${colNumero} ${colObjeto}`.toLowerCase();
+    if (/^(total|total geral|subtotal|soma)\b/.test(colIdentificador.toLowerCase()) ||
+        /^(total|total geral|subtotal|soma)\b/.test(activeVereador.toLowerCase()) ||
+        /^(total|total geral|subtotal|soma)\b/.test(colNumero.toLowerCase()) ||
+        /^(total|total geral|subtotal|soma)\b/.test(colObjeto.toLowerCase()) ||
+        summaryText.includes('total geral')) {
+      continue;
+    }
+
+    if (!activeVereador && !colNumero && !remNumero && !colObjeto && !remObjeto) {
+      continue;
+    }
+
     // If activeVereador is empty, check if row belongs to the previous council member
     if (!activeVereador && lastKnownVereador) {
       activeVereador = lastKnownVereador;
     } else if (activeVereador) {
       lastKnownVereador = activeVereador;
-    }
-
-    // Skip empty summary lines or rows without real data
-    if (!activeVereador && !colNumero && !remNumero && !colObjeto && !remObjeto) {
-      continue;
     }
 
     // Default if still missing
@@ -481,17 +536,19 @@ export function normalizeGoogleSheetUrl(url: string): string {
     return trimmed;
   }
 
+  const pubMatch = trimmed.match(/\/spreadsheets\/d\/e\/([a-zA-Z0-9-_]+)/);
+  if (pubMatch && pubMatch[1]) {
+    const gidMatch = trimmed.match(/gid=([0-9]+)/);
+    const gid = gidMatch ? `&gid=${gidMatch[1]}` : '';
+    return `https://docs.google.com/spreadsheets/d/e/${pubMatch[1]}/pub?output=csv${gid}`;
+  }
+
   const match = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
   if (match && match[1]) {
     const docId = match[1];
     const gidMatch = trimmed.match(/gid=([0-9]+)/);
     const gid = gidMatch ? `&gid=${gidMatch[1]}` : '';
     return `https://docs.google.com/spreadsheets/d/${docId}/export?format=csv${gid}`;
-  }
-
-  const pubMatch = trimmed.match(/\/spreadsheets\/d\/e\/([a-zA-Z0-9-_]+)/);
-  if (pubMatch && pubMatch[1]) {
-    return `https://docs.google.com/spreadsheets/d/e/${pubMatch[1]}/pub?output=csv`;
   }
 
   return trimmed;
@@ -506,7 +563,7 @@ export async function fetchSheetCsv(url: string): Promise<string> {
 
   // 1. Try direct fetch
   try {
-    const res = await fetch(normalized);
+    const res = await fetch(normalized, { cache: 'no-store' });
     if (res.ok) {
       const text = await res.text();
       if (!text.includes('<!DOCTYPE html>') && text.length > 50) {
@@ -520,7 +577,7 @@ export async function fetchSheetCsv(url: string): Promise<string> {
   // 2. Try CORS proxy fallback 1 (allorigins)
   try {
     const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(normalized)}`;
-    const res = await fetch(proxyUrl);
+    const res = await fetch(proxyUrl, { cache: 'no-store' });
     if (res.ok) {
       const text = await res.text();
       if (!text.includes('<!DOCTYPE html>') && text.length > 50) {
@@ -533,7 +590,7 @@ export async function fetchSheetCsv(url: string): Promise<string> {
 
   // 3. Try secondary proxy fallback
   const secondaryProxy = `https://corsproxy.io/?${encodeURIComponent(normalized)}`;
-  const resSecondary = await fetch(secondaryProxy);
+  const resSecondary = await fetch(secondaryProxy, { cache: 'no-store' });
   if (!resSecondary.ok) {
     throw new Error(`Não foi possível carregar a planilha (HTTP ${resSecondary.status}).`);
   }

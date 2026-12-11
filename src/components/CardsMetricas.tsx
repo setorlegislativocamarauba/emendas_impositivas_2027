@@ -7,7 +7,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { Emenda } from '../types/emenda';
-import { formatCurrency } from '../utils/csvParser';
+import { formatCurrency, getBaseEmendasForTotal } from '../utils/csvParser';
 
 interface CardsMetricasProps {
   emendas: Emenda[];
@@ -16,8 +16,7 @@ interface CardsMetricasProps {
 export const CardsMetricas: React.FC<CardsMetricasProps> = ({ emendas }) => {
   // If viewing all amendments, sum original amendments (Column M) to avoid double counting remanejamentos.
   // If user filtered down to only new/reallocated amendments, count those.
-  const isOnlyNovas = emendas.length > 0 && emendas.every((e) => e.isNovaEmenda);
-  const baseEmendas = isOnlyNovas ? emendas : emendas.filter((e) => !e.isNovaEmenda);
+  const baseEmendas = getBaseEmendasForTotal(emendas);
 
   const totalPrevisto = baseEmendas.reduce((acc, e) => acc + e.valorPrevisto, 0);
 

@@ -1,5 +1,5 @@
 import { Emenda } from '../types/emenda';
-import { formatCurrency } from './csvParser';
+import { formatCurrency, getBaseEmendasForTotal } from './csvParser';
 import { EXERCICIO_ATUAL } from '../config/sheetConfig';
 
 /**
@@ -95,7 +95,7 @@ export function exportToExcel(
 ) {
   const includeExecucao = exercicio !== '2025';
   const finalFilename = filename || `emendas-impositivas-uba-${exercicio}.xls`;
-  const totalPrevisto = emendas.reduce((acc, e) => acc + e.valorPrevisto, 0);
+  const totalPrevisto = getBaseEmendasForTotal(emendas).reduce((acc, e) => acc + e.valorPrevisto, 0);
 
   let html = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">

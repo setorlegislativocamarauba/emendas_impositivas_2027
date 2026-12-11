@@ -1,9 +1,10 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Emenda } from '../types/emenda';
-import { formatCurrency } from './csvParser';
+import { formatCurrency, getBaseEmendasForTotal } from './csvParser';
 import { getActiveLogo } from './logoManager';
 import { EXERCICIO_ATUAL } from '../config/sheetConfig';
+import { findParlamentar, normalizeName } from './parlamentarService';
 
 export interface MetricasVereadorPDF {
   totalPrevisto: number;
@@ -11,6 +12,69 @@ export interface MetricasVereadorPDF {
   percentualSaude: number;
   totalEmendas: number;
   comImpedimento: number;
+  countOrig: number;
+  countRem: number;
+  totalEntidades: number;
+}
+
+/**
+ * Calcula métricas consolidadas das emendas de um vereador.
+ */
+export function computeVereadorMetricas(emendasDoVereador: Emenda[]): MetricasVereadorPDF {
+  let totalPrevisto = 0;
+  let totalSaude = 0;
+  let countOrig = 0;
+  let countRem = 0;
+  let comImpedimento = 0;
+  const entidadesSet = new Set<string>();
+
+  emendasDoVereador.forEach((e) => {
+    if (!e.isNovaEmenda) {
+      totalPrevisto += e.valorPrevisto;
+      countOrig += 1;
+    } else {
+      countRem += 1;
+    }
+
+    if (e.area.toLowerCase().includes('saúde') || e.area.toLowerCase().includes('saude')) {
+      totalSaude += e.valorPrevisto;
+    }
+
+    if (e.entidadeBeneficiada && e.entidadeBeneficiada.trim()) {
+      entidadesSet.add(e.entidadeBeneficiada.trim());
+    }
+
+    if (e.temImpedimentoTecnico) {
+      comImpedimento += 1;
+    }
+  });
+
+  const percentualSaude = totalPrevisto > 0 ? (totalSaude / totalPrevisto) * 100 : 0;
+
+  return {
+    totalPrevisto,
+    totalSaude,
+    percentualSaude,
+    countOrig,
+    countRem,
+    totalEmendas: emendasDoVereador.length,
+    comImpedimento,
+    totalEntidades: entidadesSet.size,
+  };
+}
+
+/**
+ * Desenha o rodapé institucional com a contagem correta de páginas em todas as folhas do PDF.
+ */
+function drawPdfPageNumbers(doc: jsPDF, footerText: string, rightX: number, y: number): void {
+  const pageCount = (doc.internal as unknown as { getNumberOfPages: () => number }).getNumberOfPages();
+  for (let p = 1; p <= pageCount; p++) {
+    doc.setPage(p);
+    doc.setFontSize(7);
+    doc.setTextColor(148, 163, 184);
+    doc.text(footerText, 14, y);
+    doc.text(`Página ${p} de ${pageCount}`, rightX, y, { align: 'right' });
+  }
 }
 
 /**
@@ -20,7 +84,7 @@ export interface MetricasVereadorPDF {
 export function exportVereadorPDF(
   vereadorNome: string,
   emendas: Emenda[],
-  metricas: MetricasVereadorPDF,
+  metricas: Pick<MetricasVereadorPDF, 'totalPrevisto' | 'totalSaude' | 'percentualSaude' | 'totalEmendas' | 'comImpedimento'>,
   exercicio: string = EXERCICIO_ATUAL
 ): boolean {
   try {
@@ -130,13 +194,14 @@ export function exportVereadorPDF(
         const objetoCompleto = e.objeto + (e.remanejamentoObjeto ? `\n[Remanejamento: ${e.remanejamentoObjeto}]` : '');
         const impedimento = e.temImpedimentoTecnico ? 'Sim' : 'Não';
         const razoes = e.razoesImpedimento && e.razoesImpedimento.trim().length > 0 ? e.razoesImpedimento.trim() : '-';
+        const natureza = (e.tipoDespesa && e.tipoDespesa.trim()) || '-';
 
-        return [e.numero, e.area, objetoCompleto, e.valorPrevistoFormatado, impedimento, razoes];
+        return [e.numero, e.area, natureza, objetoCompleto, e.valorPrevistoFormatado, impedimento, razoes];
       });
 
       autoTable(doc, {
         startY: 68,
-        head: [['N.º', 'Área', 'Objeto / Finalidade', 'Valor (R$)', 'Impedimento Técnico', 'Razões Técnicas para o Impedimento']],
+        head: [['N.º', 'Área', 'Natureza da Despesa', 'Objeto / Finalidade', 'Valor (R$)', 'Impedimento Técnico', 'Razões Técnicas para o Impedimento']],
         body: tableBody,
         theme: 'grid',
         headStyles: {
@@ -147,15 +212,16 @@ export function exportVereadorPDF(
           halign: 'left',
         },
         columnStyles: {
-          0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
-          1: { cellWidth: 28, fontStyle: 'bold' },
-          2: { cellWidth: 58 },
-          3: { cellWidth: 24, halign: 'right', fontStyle: 'bold' },
-          4: { cellWidth: 20, halign: 'center', fontStyle: 'bold' },
-          5: { cellWidth: 40, fontSize: 6.5 },
+          0: { cellWidth: 11, halign: 'center', fontStyle: 'bold' },
+          1: { cellWidth: 24, fontStyle: 'bold' },
+          2: { cellWidth: 24 },
+          3: { cellWidth: 45 },
+          4: { cellWidth: 22, halign: 'right', fontStyle: 'bold' },
+          5: { cellWidth: 19, halign: 'center', fontStyle: 'bold' },
+          6: { cellWidth: 37, fontSize: 6.5 },
         },
         didParseCell: (data) => {
-          if (data.section === 'body' && data.column.index === 4) {
+          if (data.section === 'body' && data.column.index === 5) {
             const val = String(data.cell.raw).trim().toLowerCase();
             if (val === 'sim') {
               data.cell.styles.textColor = [190, 18, 60];
@@ -174,28 +240,23 @@ export function exportVereadorPDF(
           lineWidth: 0.2,
         },
         alternateRowStyles: { fillColor: [248, 250, 252] },
-        foot: [['', 'TOTAL GERAL', `${emendas.length} emendas relacionadas`, formatCurrency(metricas.totalPrevisto), '', '']],
+        foot: [['', 'TOTAL GERAL', '', `${emendas.length} emendas relacionadas`, formatCurrency(metricas.totalPrevisto), '', '']],
+        showFoot: 'lastPage',
         footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 7.5 },
         margin: { left: 14, right: 14 },
-        didDrawPage: (data) => {
-          const pageCount = (doc.internal as unknown as { getNumberOfPages: () => number }).getNumberOfPages();
-          doc.setFontSize(7);
-          doc.setTextColor(148, 163, 184);
-          doc.text('Portal de Transparência das Emendas Parlamentares Impositivas • Câmara Municipal de Ubá - MG', 14, 290);
-          doc.text(`Página ${data.pageNumber} de ${pageCount}`, 196, 290, { align: 'right' });
-        },
       });
     } else {
       const tableBody = emendas.map((e) => {
         const executada = (e.emendaExecutada && e.emendaExecutada.trim()) || '-';
         const objetoCompleto = e.objeto + (e.remanejamentoObjeto ? `\n[Remanejamento: ${e.remanejamentoObjeto}]` : '');
+        const natureza = (e.tipoDespesa && e.tipoDespesa.trim()) || '-';
 
-        return [e.numero, e.area, objetoCompleto, e.valorPrevistoFormatado, executada];
+        return [e.numero, e.area, natureza, objetoCompleto, e.valorPrevistoFormatado, executada];
       });
 
       autoTable(doc, {
         startY: 68,
-        head: [['N.º', 'Área', 'Objeto / Destinação', 'Valor (R$)', 'Emenda Executada']],
+        head: [['N.º', 'Área', 'Natureza da Despesa', 'Objeto / Destinação', 'Valor (R$)', 'Emenda Executada']],
         body: tableBody,
         theme: 'grid',
         headStyles: {
@@ -206,14 +267,15 @@ export function exportVereadorPDF(
           halign: 'left',
         },
         columnStyles: {
-          0: { cellWidth: 14, halign: 'center', fontStyle: 'bold' },
-          1: { cellWidth: 32, fontStyle: 'bold' },
-          2: { cellWidth: 84 },
-          3: { cellWidth: 26, halign: 'right', fontStyle: 'bold' },
-          4: { cellWidth: 26, halign: 'center', fontStyle: 'bold' },
+          0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
+          1: { cellWidth: 28, fontStyle: 'bold' },
+          2: { cellWidth: 28 },
+          3: { cellWidth: 64 },
+          4: { cellWidth: 25, halign: 'right', fontStyle: 'bold' },
+          5: { cellWidth: 25, halign: 'center', fontStyle: 'bold' },
         },
         didParseCell: (data) => {
-          if (data.section === 'body' && data.column.index === 4) {
+          if (data.section === 'body' && data.column.index === 5) {
             const val = String(data.cell.raw).trim().toLowerCase();
             if (val === 'sim') {
               data.cell.styles.textColor = [22, 101, 52];
@@ -231,18 +293,19 @@ export function exportVereadorPDF(
           lineWidth: 0.2,
         },
         alternateRowStyles: { fillColor: [248, 250, 252] },
-        foot: [['', 'TOTAL GERAL', `${emendas.length} emendas relacionadas`, formatCurrency(metricas.totalPrevisto), '']],
+        foot: [['', 'TOTAL GERAL', '', `${emendas.length} emendas relacionadas`, formatCurrency(metricas.totalPrevisto), '']],
+        showFoot: 'lastPage',
         footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 7.5 },
         margin: { left: 14, right: 14 },
-        didDrawPage: (data) => {
-          const pageCount = (doc.internal as unknown as { getNumberOfPages: () => number }).getNumberOfPages();
-          doc.setFontSize(7);
-          doc.setTextColor(148, 163, 184);
-          doc.text('Portal de Transparência das Emendas Parlamentares Impositivas • Câmara Municipal de Ubá - MG', 14, 290);
-          doc.text(`Página ${data.pageNumber} de ${pageCount}`, 196, 290, { align: 'right' });
-        },
       });
     }
+
+    drawPdfPageNumbers(
+      doc,
+      'Portal de Transparência das Emendas Parlamentares Impositivas • Câmara Municipal de Ubá - MG',
+      196,
+      290
+    );
 
     const safeName = vereadorNome.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
     const filename = `relatorio-emendas-${exercicio}-${safeName}.pdf`;
@@ -301,7 +364,7 @@ export function exportGeralPDF(emendas: Emenda[], exercicio: string = EXERCICIO_
     doc.setFillColor(goldColor[0], goldColor[1], goldColor[2]);
     doc.rect(0, 28, 297, 1.5, 'F');
 
-    const totalPrevisto = emendas.reduce((acc, e) => acc + e.valorPrevisto, 0);
+    const totalPrevisto = getBaseEmendasForTotal(emendas).reduce((acc, e) => acc + e.valorPrevisto, 0);
 
     if (isLayout2025) {
       const tableBody = emendas.map((e) => [
@@ -318,7 +381,7 @@ export function exportGeralPDF(emendas: Emenda[], exercicio: string = EXERCICIO_
 
       autoTable(doc, {
         startY: 33,
-        head: [['N.º', 'Vereador(a) Autor(a)', 'Área', 'Tipo Despesa', 'Entidade / Beneficiário', 'Objeto da Emenda', 'Valor (R$)', 'Impedimento Técnico', 'Razões Técnicas para o Impedimento']],
+        head: [['N.º', 'Vereador(a) Autor(a)', 'Área', 'Natureza da Despesa', 'Entidade / Beneficiário', 'Objeto da Emenda', 'Valor (R$)', 'Impedimento Técnico', 'Razões Técnicas para o Impedimento']],
         body: tableBody,
         theme: 'grid',
         headStyles: { fillColor: [15, 35, 80], textColor: [255, 255, 255], fontSize: 7.5, fontStyle: 'bold' },
@@ -346,15 +409,9 @@ export function exportGeralPDF(emendas: Emenda[], exercicio: string = EXERCICIO_
         },
         styles: { fontSize: 7, cellPadding: 1.8, valign: 'top', lineColor: [226, 232, 240] },
         foot: [['', `TOTAL GERAL (${emendas.length} emendas)`, '', '', '', '', formatCurrency(totalPrevisto), '', '']],
+        showFoot: 'lastPage',
         footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 7.5 },
         margin: { left: 14, right: 14 },
-        didDrawPage: (data) => {
-          const pageCount = (doc.internal as unknown as { getNumberOfPages: () => number }).getNumberOfPages();
-          doc.setFontSize(7);
-          doc.setTextColor(148, 163, 184);
-          doc.text('Câmara Municipal de Ubá - MG • Sistema de Transparência Orçamentária', 14, 202);
-          doc.text(`Página ${data.pageNumber} de ${pageCount}`, 283, 202, { align: 'right' });
-        },
       });
     } else {
       const tableBody = emendas.map((e) => [
@@ -370,7 +427,7 @@ export function exportGeralPDF(emendas: Emenda[], exercicio: string = EXERCICIO_
 
       autoTable(doc, {
         startY: 33,
-        head: [['N.º', 'Vereador(a) Autor(a)', 'Área', 'Tipo Despesa', 'Entidade / Beneficiário', 'Objeto da Emenda', 'Valor (R$)', 'Emenda Executada']],
+        head: [['N.º', 'Vereador(a) Autor(a)', 'Área', 'Natureza da Despesa', 'Entidade / Beneficiário', 'Objeto da Emenda', 'Valor (R$)', 'Emenda Executada']],
         body: tableBody,
         theme: 'grid',
         headStyles: { fillColor: [15, 35, 80], textColor: [255, 255, 255], fontSize: 7.5, fontStyle: 'bold' },
@@ -396,17 +453,13 @@ export function exportGeralPDF(emendas: Emenda[], exercicio: string = EXERCICIO_
         },
         styles: { fontSize: 7, cellPadding: 1.8, valign: 'top', lineColor: [226, 232, 240] },
         foot: [['', `TOTAL GERAL (${emendas.length} emendas)`, '', '', '', '', formatCurrency(totalPrevisto), '']],
+        showFoot: 'lastPage',
         footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 7.5 },
         margin: { left: 14, right: 14 },
-        didDrawPage: (data) => {
-          const pageCount = (doc.internal as unknown as { getNumberOfPages: () => number }).getNumberOfPages();
-          doc.setFontSize(7);
-          doc.setTextColor(148, 163, 184);
-          doc.text('Câmara Municipal de Ubá - MG • Sistema de Transparência Orçamentária', 14, 202);
-          doc.text(`Página ${data.pageNumber} de ${pageCount}`, 283, 202, { align: 'right' });
-        },
       });
     }
+
+    drawPdfPageNumbers(doc, 'Câmara Municipal de Ubá - MG • Sistema de Transparência Orçamentária', 283, 202);
 
     doc.save(`relatorio-emendas-impositivas-uba-${exercicio}.pdf`);
     return true;
@@ -414,4 +467,41 @@ export function exportGeralPDF(emendas: Emenda[], exercicio: string = EXERCICIO_
     console.error('Erro ao exportar PDF geral:', err);
     return false;
   }
+}
+
+/**
+ * Gera e dispara o download automático de um relatório em PDF separado para cada vereador com emendas.
+ */
+export async function exportTodosVereadoresSeparadosPDF(
+  emendas: Emenda[],
+  exercicio: string = EXERCICIO_ATUAL,
+  onProgress?: (atual: number, total: number, vereador: string) => void
+): Promise<number> {
+  const grupos = new Map<string, { nome: string; emendas: Emenda[] }>();
+
+  emendas.forEach((e) => {
+    if (!e.vereador) return;
+    const info = findParlamentar(e.vereador);
+    const key = info ? `id:${info.id}` : `nome:${normalizeName(e.vereador)}`;
+    const grupo = grupos.get(key) || { nome: e.vereador, emendas: [] };
+    grupo.emendas.push(e);
+    grupos.set(key, grupo);
+  });
+
+  const lista = Array.from(grupos.values());
+  let baixados = 0;
+
+  for (let i = 0; i < lista.length; i++) {
+    const item = lista[i];
+    onProgress?.(i + 1, lista.length, item.nome);
+    const metricas = computeVereadorMetricas(item.emendas);
+    const ok = exportVereadorPDF(item.nome, item.emendas, metricas, exercicio);
+    if (ok) baixados += 1;
+
+    if (i < lista.length - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+
+  return baixados;
 }

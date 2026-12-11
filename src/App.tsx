@@ -275,6 +275,7 @@ export default function App() {
       {/* Official Header */}
       <Header
         exercicio={exercicioAtual}
+        emendas={emendas}
         onRefreshData={handleRefreshData}
         isLoading={isLoading}
         onQuickSearch={handleQuickSearch}
