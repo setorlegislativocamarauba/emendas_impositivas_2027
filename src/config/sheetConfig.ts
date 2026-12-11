@@ -14,7 +14,9 @@ export const EXERCICIO_ATUAL = '2027';
 // Exemplo: 'https://docs.google.com/spreadsheets/d/SEU_ID/export?format=csv'
 // Se deixado vazio ou se a planilha falhar, o sistema utiliza automaticamente
 // a base completa oficial embutida (DEFAULT_UBA_CSV).
-export const FIXED_GOOGLE_SHEETS_URL: string = 'https://docs.google.com/spreadsheets/d/166dHcjAtxzQpKuqf855VOl1rY_b29u5WhJqQY97Nrw8/edit?gid=0#gid=0';
+export const FIXED_GOOGLE_SHEETS_URL: string = 'https://docs.google.com/spreadsheets/d/166dHcjAtxzQpKuqf855VOl1rY_b29u5WhJqQY97Nrw8/edit?gid=1205018761#gid=1205018761';
+
+
 
 // Título e Subtítulo oficiais do portal
 export const PORTAL_TITULO = 'Câmara Municipal de Ubá';
