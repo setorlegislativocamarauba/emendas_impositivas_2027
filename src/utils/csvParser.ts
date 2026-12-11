@@ -257,8 +257,8 @@ export function parseEmendasData(csvText: string): Emenda[] {
         if (colIdxAcao === 8) colIdxAcao = idx;
         else remIdxAcao = idx;
       }
-      // Ficha de Anulação
-      else if (col.includes('anula') || (col.includes('ficha') && !col.includes('nova'))) {
+      // Ficha de Anulação / Fichas Criadas (somente bloco principal)
+      else if (idx <= 14 && (col.includes('anula') || (col.includes('ficha') && !col.includes('nova')))) {
         colIdxFichaAnulacao = idx;
       }
       // Nova Ficha
@@ -281,8 +281,8 @@ export function parseEmendasData(csvText: string): Emenda[] {
       else if ((col === 'valor' || col.includes('valor')) && idx > 13) {
         remIdxValor = idx;
       }
-      // Impedimento Técnico
-      else if (col.includes('impedimento') && !col.includes('raz')) {
+      // Impedimento Técnico (ignora "Novo Impedimento Identificado" após remanejamento)
+      else if (col.includes('impedimento') && !col.includes('raz') && !col.includes('novo') && idx <= 16) {
         colIdxImpedimento = idx;
       }
       // Razões Técnicas

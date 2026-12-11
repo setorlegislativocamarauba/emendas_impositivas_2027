@@ -1,11 +1,19 @@
 import { Emenda } from '../types/emenda';
 import { formatCurrency } from './csvParser';
+import { EXERCICIO_ATUAL } from '../config/sheetConfig';
 
 /**
  * Exporta a planilha completa em formato CSV compatível com Excel e Google Sheets (ponto e vírgula e UTF-8 BOM).
  * Contém TODAS as colunas originais da planilha oficial (tanto da destinação original quanto do remanejamento).
  */
-export function exportToCSV(emendas: Emenda[], filename = 'emendas-impositivas-uba-2026.csv') {
+export function exportToCSV(
+  emendas: Emenda[],
+  filename?: string,
+  exercicio: string = EXERCICIO_ATUAL
+) {
+  const includeExecucao = exercicio !== '2025';
+  const finalFilename = filename || `emendas-impositivas-uba-${exercicio}.csv`;
+
   const headers = [
     'N.º Emenda',
     'Vereador(a) Autor(a)',
@@ -31,7 +39,7 @@ export function exportToCSV(emendas: Emenda[], filename = 'emendas-impositivas-u
     'Remanejamento: Ação',
     'Remanejamento: Valor (R$)',
     'Saneamento do Remanejamento',
-    'Emenda Executada',
+    ...(includeExecucao ? ['Emenda Executada'] : []),
   ];
 
   const escapeCell = (val: string | number | undefined | null) => {
@@ -65,7 +73,7 @@ export function exportToCSV(emendas: Emenda[], filename = 'emendas-impositivas-u
     escapeCell(e.remanejamentoAcao || ''),
     escapeCell(e.remanejamentoValorFormatado || ''),
     escapeCell(e.remanejamentoSaneamento || ''),
-    escapeCell(e.emendaExecutada || '-'),
+    ...(includeExecucao ? [escapeCell((e.emendaExecutada && e.emendaExecutada.trim()) || '-')] : []),
   ]);
 
   const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map((r) => r.join(';'))].join('\r\n');
@@ -73,7 +81,7 @@ export function exportToCSV(emendas: Emenda[], filename = 'emendas-impositivas-u
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', filename);
+  link.setAttribute('download', finalFilename);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -82,7 +90,13 @@ export function exportToCSV(emendas: Emenda[], filename = 'emendas-impositivas-u
 /**
  * Exporta a planilha em formato Excel (.xls) com formatação rica, cabeçalho oficial e TODAS as colunas originais.
  */
-export function exportToExcel(emendas: Emenda[], filename = 'emendas-impositivas-uba-2026.xls') {
+export function exportToExcel(
+  emendas: Emenda[],
+  filename?: string,
+  exercicio: string = EXERCICIO_ATUAL
+) {
+  const includeExecucao = exercicio !== '2025';
+  const finalFilename = filename || `emendas-impositivas-uba-${exercicio}.xls`;
   const totalPrevisto = emendas.reduce((acc, e) => acc + e.valorPrevisto, 0);
   const totalRCL = emendas.reduce((acc, e) => acc + e.receitaCorrenteLiquida, 0);
 
@@ -94,7 +108,7 @@ export function exportToExcel(emendas: Emenda[], filename = 'emendas-impositivas
         <x:ExcelWorkbook>
           <x:ExcelWorksheets>
             <x:ExcelWorksheet>
-              <x:Name>Emendas Impositivas 2026</x:Name>
+              <x:Name>Emendas Impositivas ${exercicio}</x:Name>
               <x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>
             </x:ExcelWorksheet>
           </x:ExcelWorksheets>
@@ -114,7 +128,7 @@ export function exportToExcel(emendas: Emenda[], filename = 'emendas-impositivas
     </head>
     <body>
       <h2>CÂMARA MUNICIPAL DE UBÁ - ESTADO DE MINAS GERAIS</h2>
-      <h3>RELATÓRIO COMPLETO DE EMENDAS PARLAMENTARES IMPOSITIVAS - EXERCÍCIO FINANCEIRO DE 2026</h3>
+      <h3>RELATÓRIO COMPLETO DE EMENDAS PARLAMENTARES IMPOSITIVAS - EXERCÍCIO FINANCEIRO DE ${exercicio}</h3>
       <p>Data de Emissão: ${new Date().toLocaleDateString('pt-BR')} às ${new Date().toLocaleTimeString('pt-BR')} • Total de Registros: ${emendas.length}</p>
       <br/>
       <table>
@@ -144,7 +158,7 @@ export function exportToExcel(emendas: Emenda[], filename = 'emendas-impositivas
             <th class="rem">Remanejamento: Ação</th>
             <th class="rem">Remanejamento: Valor</th>
             <th class="rem">Saneamento do Remanejamento</th>
-            <th>Emenda Executada</th>
+            ${includeExecucao ? '<th>Emenda Executada</th>' : ''}
           </tr>
         </thead>
         <tbody>
@@ -177,7 +191,7 @@ export function exportToExcel(emendas: Emenda[], filename = 'emendas-impositivas
         <td class="center">${e.remanejamentoAcao || '-'}</td>
         <td class="currency">${e.remanejamentoValorFormatado || '-'}</td>
         <td>${e.remanejamentoSaneamento || '-'}</td>
-        <td class="center"><b>${e.emendaExecutada || '-'}</b></td>
+        ${includeExecucao ? `<td class="center"><b>${(e.emendaExecutada && e.emendaExecutada.trim()) || '-'}</b></td>` : ''}
       </tr>
     `;
   });
@@ -187,7 +201,7 @@ export function exportToExcel(emendas: Emenda[], filename = 'emendas-impositivas
           <td colspan="11">TOTAL GERAL CONSOLIDADO (${emendas.length} emendas)</td>
           <td class="currency">${formatCurrency(totalPrevisto)}</td>
           <td class="currency">${formatCurrency(totalRCL)}</td>
-          <td colspan="12"></td>
+          <td colspan="${includeExecucao ? 12 : 11}"></td>
         </tr>
       </tbody>
     </table>
@@ -199,7 +213,7 @@ export function exportToExcel(emendas: Emenda[], filename = 'emendas-impositivas
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.setAttribute('href', url);
-  link.setAttribute('download', filename);
+  link.setAttribute('download', finalFilename);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

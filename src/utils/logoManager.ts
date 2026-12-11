@@ -8,7 +8,8 @@ export function getActiveLogo(): string {
   try {
     if (typeof window !== 'undefined') {
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored && stored.startsWith('data:image/')) {
+      // Only return if it is a valid recent custom logo
+      if (stored && stored.startsWith('data:image/') && stored.length > 50000) {
         return stored;
       }
     }

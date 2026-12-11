@@ -12,45 +12,94 @@ import { SheetConfigModal } from './components/SheetConfigModal';
 import { Footer } from './components/Footer';
 import { DEFAULT_UBA_CSV } from './data/rawCsvData';
 import { parseEmendasData, fetchSheetCsv } from './utils/csvParser';
-import { exportToCSV, exportToExcel, triggerPrintReport } from './utils/exportUtils';
+import { exportToCSV, exportToExcel } from './utils/exportUtils';
 import { exportGeralPDF } from './utils/pdfExportService';
 import { Emenda, FiltrosState } from './types/emenda';
-import { EXERCICIO_ATUAL, FIXED_GOOGLE_SHEETS_URL, PORTAL_TITULO } from './config/sheetConfig';
+import {
+  EXERCICIO_ATUAL,
+  FIXED_GOOGLE_SHEETS_URL,
+  loadRuntimeConfig,
+} from './config/sheetConfig';
 import { ChevronRight, Home } from 'lucide-react';
 
-const INITIAL_FILTROS: FiltrosState = {
+const createInitialFiltros = (exercicio: string): FiltrosState => ({
   palavraChave: '',
   balanco: '',
   numero: '',
-  exercicio: EXERCICIO_ATUAL,
+  exercicio,
   modalidade: '',
   autor: '',
   area: '',
   tipoDespesa: '',
   situacao: '',
-};
+});
 
 export default function App() {
+  const [exercicioAtual, setExercicioAtual] = useState<string>(EXERCICIO_ATUAL);
   const [emendas, setEmendas] = useState<Emenda[]>(() => parseEmendasData(DEFAULT_UBA_CSV));
-  const [filtros, setFiltros] = useState<FiltrosState>(INITIAL_FILTROS);
+  const [filtros, setFiltros] = useState<FiltrosState>(() => createInitialFiltros(EXERCICIO_ATUAL));
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [customUrl, setCustomUrl] = useState<string>(() => localStorage.getItem('uba_emendas_google_sheet_url') || FIXED_GOOGLE_SHEETS_URL || '');
+  const [configuredUrl, setConfiguredUrl] = useState<string>(FIXED_GOOGLE_SHEETS_URL);
+  const [customUrl, setCustomUrl] = useState<string>(FIXED_GOOGLE_SHEETS_URL);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState<boolean>(false);
   const [emendaEmDetalhes, setEmendaEmDetalhes] = useState<Emenda | null>(null);
   const [vereadorModalNome, setVereadorModalNome] = useState<string | null>(null);
 
-  // Initialize data: check fixed configuration or saved URL
+  const getStorageKey = (ano: string) => {
+    const pathScope = typeof window !== 'undefined' ? window.location.pathname.replace(/[^a-z0-9]/gi, '_') : 'root';
+    return `uba_emendas_sheet_${pathScope}_${ano}`;
+  };
+
+  // Initialize data: load optional runtime ./config.json (so GitHub Pages can be updated without recompiling)
   useEffect(() => {
-    const urlToUse = FIXED_GOOGLE_SHEETS_URL || localStorage.getItem('uba_emendas_google_sheet_url') || '';
-    if (urlToUse && urlToUse.trim().length > 0) {
-      loadFromUrl(urlToUse.trim());
-    } else {
-      setEmendas(parseEmendasData(DEFAULT_UBA_CSV));
-    }
+    let active = true;
+
+    const initPortal = async () => {
+      const runtime = await loadRuntimeConfig();
+      if (!active) return;
+
+      setExercicioAtual(runtime.exercicio);
+      setFiltros((prev) => ({ ...prev, exercicio: runtime.exercicio }));
+      setConfiguredUrl(runtime.googleSheetsUrl);
+      document.title = `Câmara Municipal de Ubá - Emendas Impositivas ${runtime.exercicio} | Relatório`;
+
+      const storageKey = getStorageKey(runtime.exercicio);
+      const savedManualUrl = localStorage.getItem(storageKey) || '';
+
+      // Priority: URL param / config.json / FIXED_GOOGLE_SHEETS_URL > manual localStorage override
+      let urlToUse = runtime.googleSheetsUrl || savedManualUrl || '';
+
+      if (urlToUse.includes('SEU_ID_DA_PLANILHA') || urlToUse.includes('...')) {
+        urlToUse = '';
+      }
+
+      if (urlToUse && urlToUse.trim().length > 0) {
+        setCustomUrl(urlToUse.trim());
+        await loadFromUrl(urlToUse.trim(), false);
+      } else {
+        setCustomUrl('');
+        setEmendas(parseEmendasData(DEFAULT_UBA_CSV));
+      }
+    };
+
+    initPortal();
+
+    // Keyboard shortcut to open configuration modal during testing: Alt + S or Ctrl + Shift + S
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.altKey && e.key.toLowerCase() === 's') || (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's')) {
+        e.preventDefault();
+        setIsConfigModalOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      active = false;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
-  const loadFromUrl = async (url: string) => {
+  const loadFromUrl = async (url: string, persistManual = true) => {
     setIsLoading(true);
     setSyncError(null);
     try {
@@ -59,7 +108,9 @@ export default function App() {
       if (parsed.length > 0) {
         setEmendas(parsed);
         setCustomUrl(url);
-        localStorage.setItem('uba_emendas_google_sheet_url', url);
+        if (persistManual) {
+          localStorage.setItem(getStorageKey(exercicioAtual), url);
+        }
         setIsConfigModalOpen(false);
       } else {
         throw new Error('Nenhuma linha de emenda foi identificada nesta planilha.');
@@ -74,9 +125,9 @@ export default function App() {
   };
 
   const handleRefreshData = () => {
-    const urlToUse = FIXED_GOOGLE_SHEETS_URL || customUrl || '';
+    const urlToUse = customUrl || configuredUrl || '';
     if (urlToUse && urlToUse.trim().length > 0) {
-      loadFromUrl(urlToUse.trim());
+      loadFromUrl(urlToUse.trim(), false);
     } else {
       setEmendas(parseEmendasData(DEFAULT_UBA_CSV));
     }
@@ -165,6 +216,9 @@ export default function App() {
       ...prev,
       autor: prev.autor === autor ? '' : autor,
     }));
+    setTimeout(() => {
+      document.getElementById('lista')?.scrollIntoView({ behavior: 'smooth' });
+    }, 50);
   };
 
   const handleSelectArea = (area: string) => {
@@ -172,6 +226,9 @@ export default function App() {
       ...prev,
       area: prev.area === area ? '' : area,
     }));
+    setTimeout(() => {
+      document.getElementById('lista')?.scrollIntoView({ behavior: 'smooth' });
+    }, 50);
   };
 
   const handleSelectBeneficiario = (beneficiario: string) => {
@@ -179,44 +236,25 @@ export default function App() {
       ...prev,
       palavraChave: beneficiario,
     }));
+    setTimeout(() => {
+      document.getElementById('lista')?.scrollIntoView({ behavior: 'smooth' });
+    }, 50);
   };
 
   const handleImprimirGeralPDF = () => {
-    exportGeralPDF(emendasFiltradas);
-    try {
-      triggerPrintReport();
-    } catch {
-      // PDF already downloaded
-    }
+    exportGeralPDF(emendasFiltradas, exercicioAtual);
   };
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800">
       {/* Official Header */}
       <Header
+        exercicio={exercicioAtual}
         onRefreshData={handleRefreshData}
         isLoading={isLoading}
         onQuickSearch={handleQuickSearch}
         onOpenConfigModal={() => setIsConfigModalOpen(true)}
       />
-
-      {/* Official Print Header (Only shown during window.print()) */}
-      <div className="print-only p-6 border-b-2 border-slate-900 mb-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-xl font-bold uppercase">{PORTAL_TITULO} - MINAS GERAIS</h1>
-            <h2 className="text-sm font-semibold text-slate-700">
-              Relatório de Emendas Parlamentares Impositivas - Exercício {EXERCICIO_ATUAL}
-            </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Emitido em: {new Date().toLocaleDateString('pt-BR')} às {new Date().toLocaleTimeString('pt-BR')}
-            </p>
-          </div>
-          <div className="text-right text-xs">
-            <span className="font-bold">Total de Emendas:</span> {emendasFiltradas.length}
-          </div>
-        </div>
-      </div>
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 space-y-8" id="emendas">
@@ -230,29 +268,14 @@ export default function App() {
           </a>
           <ChevronRight className="w-3 h-3 text-slate-300" />
           <span className="text-slate-800 font-bold">
-            Emendas Impositivas | Exercício {EXERCICIO_ATUAL}
+            Emendas Impositivas | Exercício {exercicioAtual}
           </span>
         </div>
 
-        {/* 1. Filter Section */}
-        <FiltrosRelatorio
-          filtros={filtros}
-          onFiltrosChange={setFiltros}
-          onResetFiltros={() => setFiltros(INITIAL_FILTROS)}
-          autoresDisponiveis={autoresDisponiveis}
-          areasDisponiveis={areasDisponiveis}
-          tiposDespesaDisponiveis={tiposDespesaDisponiveis}
-          totalResultados={emendasFiltradas.length}
-          totalGeral={emendas.length}
-          onExportarCSV={() => exportToCSV(emendasFiltradas, `emendas-impositivas-uba-${EXERCICIO_ATUAL}.csv`)}
-          onExportarExcel={() => exportToExcel(emendasFiltradas, `emendas-impositivas-uba-${EXERCICIO_ATUAL}.xls`)}
-          onImprimirPDF={handleImprimirGeralPDF}
-        />
-
-        {/* 2. Key Indicator KPI Cards */}
+        {/* 1. Key Indicator KPI Cards */}
         <CardsMetricas emendas={emendasFiltradas} />
 
-        {/* 3. Interactive Data Visualizations & Charts */}
+        {/* 2. Interactive Data Visualizations & Charts */}
         <GraficosEmendas
           emendas={emendasFiltradas}
           onSelectAutor={handleSelectAutor}
@@ -260,13 +283,13 @@ export default function App() {
           onSelectEntidade={handleSelectBeneficiario}
         />
 
-        {/* 4. Destinations and Beneficiaries Showcase */}
+        {/* 3. Destinations and Beneficiaries Showcase */}
         <DestinoEmendas
           emendas={emendasFiltradas}
           onSelectBeneficiario={handleSelectBeneficiario}
         />
 
-        {/* 5. Council Members Authors Grid */}
+        {/* 4. Council Members Authors Grid */}
         <AutoresInvestimentos
           emendas={emendas}
           onOpenVereadorModal={(nome) => setVereadorModalNome(nome)}
@@ -274,17 +297,40 @@ export default function App() {
           autorSelecionado={filtros.autor}
         />
 
-        {/* 6. Complete List & Table */}
-        <TabelaEmendas
-          emendas={emendasFiltradas}
-          onOpenDetalhes={(emenda) => setEmendaEmDetalhes(emenda)}
-        />
+        {/* 5. Filter Section and Complete List Together */}
+        <section id="lista" className="space-y-4 pt-2">
+          {/* Filters located directly above the list of results */}
+          <FiltrosRelatorio
+            filtros={filtros}
+            onFiltrosChange={setFiltros}
+            onResetFiltros={() => setFiltros(createInitialFiltros(exercicioAtual))}
+            autoresDisponiveis={autoresDisponiveis}
+            areasDisponiveis={areasDisponiveis}
+            tiposDespesaDisponiveis={tiposDespesaDisponiveis}
+            totalResultados={emendasFiltradas.length}
+            totalGeral={emendas.length}
+            onExportarCSV={() =>
+              exportToCSV(emendasFiltradas, `emendas-impositivas-uba-${exercicioAtual}.csv`, exercicioAtual)
+            }
+            onExportarExcel={() =>
+              exportToExcel(emendasFiltradas, `emendas-impositivas-uba-${exercicioAtual}.xls`, exercicioAtual)
+            }
+            onImprimirPDF={handleImprimirGeralPDF}
+          />
+
+          {/* Table / Cards List of Amendments */}
+          <TabelaEmendas
+            emendas={emendasFiltradas}
+            onOpenDetalhes={(emenda) => setEmendaEmDetalhes(emenda)}
+          />
+        </section>
       </main>
 
       {/* Council Member Amendments Modal with Print / PDF */}
       <ModalVereadorEmendas
         vereadorNome={vereadorModalNome}
         emendas={emendas}
+        exercicio={exercicioAtual}
         onClose={() => setVereadorModalNome(null)}
         onOpenDetalhesEmenda={(emenda) => setEmendaEmDetalhes(emenda)}
       />
@@ -292,6 +338,7 @@ export default function App() {
       {/* Amendment Details Modal */}
       <ModalDetalhesEmenda
         emenda={emendaEmDetalhes}
+        exercicio={exercicioAtual}
         onClose={() => setEmendaEmDetalhes(null)}
       />
 
@@ -300,12 +347,17 @@ export default function App() {
         isOpen={isConfigModalOpen}
         onClose={() => setIsConfigModalOpen(false)}
         currentUrl={customUrl}
-        onSaveUrl={(url) => loadFromUrl(url)}
+        onSaveUrl={(url) => loadFromUrl(url, true)}
         onResetToDefault={() => {
-          localStorage.removeItem('uba_emendas_google_sheet_url');
-          setCustomUrl('');
-          setEmendas(parseEmendasData(DEFAULT_UBA_CSV));
-          setIsConfigModalOpen(false);
+          localStorage.removeItem(getStorageKey(exercicioAtual));
+          if (configuredUrl) {
+            setCustomUrl(configuredUrl);
+            loadFromUrl(configuredUrl, false);
+          } else {
+            setCustomUrl('');
+            setEmendas(parseEmendasData(DEFAULT_UBA_CSV));
+            setIsConfigModalOpen(false);
+          }
         }}
         isLoading={isLoading}
         error={syncError}

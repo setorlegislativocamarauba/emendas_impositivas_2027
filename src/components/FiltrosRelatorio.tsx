@@ -117,48 +117,6 @@ export const FiltrosRelatorio: React.FC<FiltrosRelatorioProps> = ({
                 <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
                 <span>Exportar Planilha Excel (.xls)</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onExportarCSV();
-                  setExportMenuOpen(false);
-                }}
-                className="w-full px-4 py-2.5 text-left hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer text-slate-700 font-semibold"
-              >
-                <FileText className="w-4 h-4 text-indigo-600" />
-                <span>Exportar Arquivo CSV</span>
-              </button>
-              <hr className="my-1 border-slate-100" />
-              <a
-                href="./index-pronto.html"
-                download="index.html"
-                onClick={() => setExportMenuOpen(false)}
-                className="w-full px-4 py-2.5 text-left hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer text-emerald-800 font-extrabold"
-                title="Baixar apenas o arquivo index.html compilado pronto para substituir no GitHub"
-              >
-                <Download className="w-4 h-4 text-emerald-600" />
-                <span>Baixar index.html (Arquivo Único)</span>
-              </a>
-              <a
-                href="./site-pronto-github-pages.zip"
-                download="site-pronto-github-pages.zip"
-                onClick={() => setExportMenuOpen(false)}
-                className="w-full px-4 py-2 text-left hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer text-slate-700 font-semibold text-xs"
-                title="Arquivos compilados em arquivo ZIP"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-500" />
-                <span>Site Pronto Completo (.zip)</span>
-              </a>
-              <a
-                href="./emendas-impositivas-uba.zip"
-                download="emendas-impositivas-uba.zip"
-                onClick={() => setExportMenuOpen(false)}
-                className="w-full px-4 py-2 text-left hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer text-slate-600 font-medium text-xs"
-                title="Código-fonte completo do projeto (TypeScript, Vite, React)"
-              >
-                <Download className="w-3.5 h-3.5 text-slate-500" />
-                <span>Código-fonte Completo (.zip)</span>
-              </a>
             </div>
           )}
         </div>

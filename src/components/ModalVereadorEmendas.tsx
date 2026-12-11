@@ -19,10 +19,12 @@ import { exportVereadorPDF } from '../utils/pdfExportService';
 import { useCamaraLogo } from '../utils/logoManager';
 import { ParlamentarAvatar } from './ParlamentarAvatar';
 import { findParlamentar } from '../utils/parlamentarService';
+import { EXERCICIO_ATUAL } from '../config/sheetConfig';
 
 interface ModalVereadorEmendasProps {
   vereadorNome: string | null;
   emendas: Emenda[];
+  exercicio?: string;
   onClose: () => void;
   onOpenDetalhesEmenda?: (emenda: Emenda) => void;
 }
@@ -30,6 +32,7 @@ interface ModalVereadorEmendasProps {
 export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
   vereadorNome,
   emendas,
+  exercicio = EXERCICIO_ATUAL,
   onClose,
   onOpenDetalhesEmenda,
 }) => {
@@ -123,31 +126,25 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
   const parlamentarInfo = findParlamentar(vereadorNome);
   const metaSaudeAtingida = metricas.percentualSaude >= 50;
 
-  // Print & Save PDF function: directly creates & downloads official PDF and opens browser print dialog
+  // Print & Save PDF function: directly creates & downloads official vector PDF with official 2026 navy layout
   const handlePrint = async () => {
     if (!vereadorNome) return;
     setPdfStatus('generating');
 
     try {
-      // 1. Instantly generate and trigger download of the official PDF
-      exportVereadorPDF(vereadorNome, emendasDoVereador, {
-        totalPrevisto: metricas.totalPrevisto,
-        totalSaude: metricas.totalSaude,
-        percentualSaude: metricas.percentualSaude,
-        totalEmendas: metricas.totalEmendas,
-        comImpedimento: metricas.comImpedimento,
-      });
-
-      // 2. Also trigger standard window.print for physical printing / system dialog
-      try {
-        document.body.classList.add('printing-modal-vereador');
-        window.print();
-        setTimeout(() => {
-          document.body.classList.remove('printing-modal-vereador');
-        }, 1000);
-      } catch {
-        // window.print might be restricted in sandboxed iframe, but PDF is already downloaded!
-      }
+      // Instantly generate and trigger download of the official vector PDF
+      exportVereadorPDF(
+        vereadorNome,
+        emendasDoVereador,
+        {
+          totalPrevisto: metricas.totalPrevisto,
+          totalSaude: metricas.totalSaude,
+          percentualSaude: metricas.percentualSaude,
+          totalEmendas: metricas.totalEmendas,
+          comImpedimento: metricas.comImpedimento,
+        },
+        exercicio
+      );
 
       setPdfStatus('success');
       setTimeout(() => {
@@ -155,11 +152,6 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
       }, 3500);
     } catch (err) {
       console.error('Erro ao gerar PDF do vereador:', err);
-      try {
-        window.print();
-      } catch {
-        // Ignore
-      }
       setPdfStatus('idle');
     }
   };
@@ -167,12 +159,12 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
   // Export functions
   const handleExportExcel = () => {
     const safeName = vereadorNome.toLowerCase().replace(/[^a-z0-9]/g, '-');
-    exportToExcel(emendasDoVereador, `emendas-2026-${safeName}.xls`);
+    exportToExcel(emendasDoVereador, `emendas-${exercicio}-${safeName}.xls`, exercicio);
   };
 
   const handleExportCSV = () => {
     const safeName = vereadorNome.toLowerCase().replace(/[^a-z0-9]/g, '-');
-    exportToCSV(emendasDoVereador, `emendas-2026-${safeName}.csv`);
+    exportToCSV(emendasDoVereador, `emendas-${exercicio}-${safeName}.csv`, exercicio);
   };
 
   return (
@@ -195,7 +187,7 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
               <div>
                 <div className="flex flex-wrap items-center gap-2 mb-1">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-blue-200 bg-white/10 px-2 py-0.5 rounded">
-                    Câmara Municipal de Ubá • Exercício Financeiro de 2026
+                    Câmara Municipal de Ubá • Exercício Financeiro de {exercicio}
                   </span>
                 </div>
                 <h2 className="text-xl sm:text-2xl font-black text-white leading-tight">
@@ -393,18 +385,33 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
                           {emenda.tipoDespesa}
                         </span>
                       )}
-                      {emenda.emendaExecutada && emenda.emendaExecutada.trim() !== '' && emenda.emendaExecutada.trim() !== '-' && (
-                        <span
-                          className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
-                            emenda.emendaExecutada.trim().toLowerCase() === 'sim'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : emenda.emendaExecutada.trim().toLowerCase() === 'não'
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                              : 'bg-slate-100 text-slate-700 border border-slate-200'
-                          }`}
-                        >
-                          Executada: {emenda.emendaExecutada.trim()}
-                        </span>
+                      {exercicio === '2025' ? (
+                        emenda.temImpedimentoTecnico ? (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200">
+                            Impedimento: Sim
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Impedimento: Não
+                          </span>
+                        )
+                      ) : (
+                        <>
+                          {emenda.emendaExecutada && (
+                            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 border ${
+                              emenda.emendaExecutada.toLowerCase().includes('sim')
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-200'
+                            }`}>
+                              Executada: {emenda.emendaExecutada}
+                            </span>
+                          )}
+                          {emenda.temImpedimentoTecnico && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200">
+                              Com Impedimento Técnico
+                            </span>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -530,7 +537,7 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
                   Emendas Parlamentares Impositivas
                 </h1>
                 <p className="text-sm font-semibold text-slate-700 mt-0.5">
-                  Exercício Financeiro de 2026 • Lei Orçamentária Anual
+                  Exercício Financeiro de {exercicio} • Lei Orçamentária Anual
                 </p>
               </div>
             </div>
@@ -569,11 +576,12 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
         <table className="w-full text-xs border-collapse">
           <thead>
             <tr className="bg-slate-200 text-slate-900 font-bold border-b-2 border-slate-800">
-              <th className="p-2 text-center w-16">N.º</th>
-              <th className="p-2 text-left w-36">Área</th>
+              <th className="p-2 text-center w-12">N.º</th>
+              <th className="p-2 text-left w-32">Área</th>
               <th className="p-2 text-left">Objeto / Finalidade</th>
-              <th className="p-2 text-right w-28">Valor (R$)</th>
-              <th className="p-2 text-center w-28">Emenda Executada</th>
+              <th className="p-2 text-right w-24">Valor (R$)</th>
+              <th className="p-2 text-center w-24">Impedimento Técnico</th>
+              <th className="p-2 text-left w-48">Razões Técnicas para o Impedimento</th>
             </tr>
           </thead>
           <tbody>
@@ -586,21 +594,14 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
                   {e.valorPrevistoFormatado}
                 </td>
                 <td className="p-2 text-center font-bold">
-                  {e.emendaExecutada && e.emendaExecutada.trim() !== '-' && e.emendaExecutada.trim() !== '' ? (
-                    <span
-                      className={
-                        e.emendaExecutada.trim().toLowerCase() === 'sim'
-                          ? 'text-emerald-700 font-bold'
-                          : e.emendaExecutada.trim().toLowerCase() === 'não'
-                          ? 'text-rose-700 font-bold'
-                          : 'text-slate-700'
-                      }
-                    >
-                      {e.emendaExecutada.trim()}
-                    </span>
+                  {e.temImpedimentoTecnico ? (
+                    <span className="text-rose-700 font-bold">Sim</span>
                   ) : (
-                    <span className="text-slate-400 font-normal">-</span>
+                    <span className="text-emerald-700 font-medium">Não</span>
                   )}
+                </td>
+                <td className="p-2 text-[10px] text-slate-700 leading-tight">
+                  {e.razoesImpedimento && e.razoesImpedimento.trim() ? e.razoesImpedimento.trim() : '-'}
                 </td>
               </tr>
             ))}
@@ -609,7 +610,7 @@ export const ModalVereadorEmendas: React.FC<ModalVereadorEmendasProps> = ({
             <tr className="bg-slate-100 font-bold border-t-2 border-slate-800">
               <td colSpan={3} className="p-2 text-right">TOTAL DESTINADO:</td>
               <td className="p-2 text-right font-mono font-black">{formatCurrency(metricas.totalPrevisto)}</td>
-              <td></td>
+              <td colSpan={2}></td>
             </tr>
           </tfoot>
         </table>

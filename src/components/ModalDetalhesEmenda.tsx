@@ -15,13 +15,19 @@ import {
 import { Emenda } from '../types/emenda';
 import { ParlamentarAvatar } from './ParlamentarAvatar';
 import { findParlamentar } from '../utils/parlamentarService';
+import { EXERCICIO_ATUAL } from '../config/sheetConfig';
 
 interface ModalDetalhesEmendaProps {
   emenda: Emenda | null;
+  exercicio?: string;
   onClose: () => void;
 }
 
-export const ModalDetalhesEmenda: React.FC<ModalDetalhesEmendaProps> = ({ emenda, onClose }) => {
+export const ModalDetalhesEmenda: React.FC<ModalDetalhesEmendaProps> = ({
+  emenda,
+  exercicio = EXERCICIO_ATUAL,
+  onClose,
+}) => {
   if (!emenda) return null;
 
   const handlePrint = () => {
@@ -43,7 +49,7 @@ export const ModalDetalhesEmenda: React.FC<ModalDetalhesEmendaProps> = ({ emenda
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-blue-200">
-                  Exercício Financeiro de 2026 • Emenda Impositiva
+                  Exercício Financeiro de {exercicio} • Emenda Impositiva
                 </span>
                 {emenda.isNovaEmenda && (
                   <span className="bg-cyan-500 text-slate-950 font-black text-[10px] px-1.5 py-0.2 rounded">
@@ -119,7 +125,7 @@ export const ModalDetalhesEmenda: React.FC<ModalDetalhesEmendaProps> = ({ emenda
               </div>
             </div>
 
-            {emenda.emendaExecutada && emenda.emendaExecutada.trim() !== '' && (
+            {emenda.emendaExecutada && emenda.emendaExecutada.trim() !== '' && emenda.emendaExecutada.trim() !== '-' && (
               <div
                 className={`p-3 border rounded-xl flex items-center justify-between sm:col-span-2 ${
                   emenda.emendaExecutada.trim().toLowerCase() === 'sim'
