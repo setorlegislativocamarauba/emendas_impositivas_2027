@@ -404,9 +404,7 @@ export function parseEmendasData(csvText: string): Emenda[] {
       ? parseCurrency(remValor) || parseCurrency(colValorPrevisto)
       : parseCurrency(colValorPrevisto) || parseCurrency(remValor);
 
-    const receitaCorrenteLiquida = isNovaEmenda
-      ? valorPrevisto
-      : parseCurrency(colRCL) || Math.round(valorPrevisto * 0.78996 * 100) / 100;
+    const receitaCorrenteLiquida = parseCurrency(colRCL);
 
     const temImpedimento =
       colImpedimento.toLowerCase() === 'sim' ||

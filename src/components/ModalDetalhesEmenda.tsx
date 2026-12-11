@@ -96,9 +96,6 @@ export const ModalDetalhesEmenda: React.FC<ModalDetalhesEmendaProps> = ({
               <span className="text-xl font-black text-blue-900 block">
                 {emenda.valorPrevistoFormatado}
               </span>
-              <span className="text-[11px] text-blue-700">
-                Receita Corrente Líquida: {emenda.receitaCorrenteLiquidaFormatada}
-              </span>
             </div>
 
             <div

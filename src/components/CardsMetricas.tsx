@@ -20,7 +20,6 @@ export const CardsMetricas: React.FC<CardsMetricasProps> = ({ emendas }) => {
   const baseEmendas = isOnlyNovas ? emendas : emendas.filter((e) => !e.isNovaEmenda);
 
   const totalPrevisto = baseEmendas.reduce((acc, e) => acc + e.valorPrevisto, 0);
-  const totalRCL = baseEmendas.reduce((acc, e) => acc + e.receitaCorrenteLiquida, 0);
 
   // Distinct Beneficiaries
   const distinctEntidades = new Set(emendas.map((e) => e.entidadeBeneficiada).filter(Boolean));
@@ -42,9 +41,6 @@ export const CardsMetricas: React.FC<CardsMetricasProps> = ({ emendas }) => {
           </span>
           <span className="text-lg sm:text-xl font-black text-slate-900 block truncate mt-0.5">
             {formatCurrency(totalPrevisto)}
-          </span>
-          <span className="text-xs text-slate-400 block truncate mt-0.5" title="Receita Corrente Líquida Ajustada">
-            RCL: {formatCurrency(totalRCL)}
           </span>
         </div>
         <div className="absolute top-0 right-0 w-16 h-16 bg-blue-500/5 rounded-bl-full pointer-events-none"></div>

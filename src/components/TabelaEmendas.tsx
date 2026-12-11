@@ -237,9 +237,6 @@ export const TabelaEmendas: React.FC<TabelaEmendasProps> = ({ emendas, onOpenDet
                         <div className="font-extrabold text-slate-900 text-xs">
                           {emenda.valorPrevistoFormatado}
                         </div>
-                        <div className="text-[10px] text-slate-400" title="Receita Corrente Líquida">
-                          RCL: {emenda.receitaCorrenteLiquidaFormatada}
-                        </div>
                       </td>
                       <td className="py-3 px-3.5 text-center whitespace-nowrap">
                         {emenda.temImpedimentoTecnico ? (
@@ -354,8 +351,7 @@ export const TabelaEmendas: React.FC<TabelaEmendasProps> = ({ emendas, onOpenDet
                 )}
               </div>
 
-              <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between">
-                <span className="text-[10px] text-slate-400">RCL: {emenda.receitaCorrenteLiquidaFormatada}</span>
+              <div className="pt-2 border-t border-slate-200/80 flex items-center justify-end">
                 <button
                   type="button"
                   onClick={() => onOpenDetalhes(emenda)}

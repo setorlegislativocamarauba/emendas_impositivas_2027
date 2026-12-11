@@ -27,7 +27,6 @@ export function exportToCSV(
     'Ficha de Anulação',
     'Nova Ficha',
     'Valor Previsto (R$)',
-    'Receita Corrente Líquida - RCL (R$)',
     'Impedimento Técnico?',
     'Razões Técnicas para o Impedimento',
     'Remanejamento: Vereador',
@@ -61,7 +60,6 @@ export function exportToCSV(
     escapeCell(e.fichaAnulacao || ''),
     escapeCell(e.novaFicha || ''),
     escapeCell(e.valorPrevistoFormatado),
-    escapeCell(e.receitaCorrenteLiquidaFormatada),
     escapeCell(e.temImpedimentoTecnico ? 'Sim' : 'Não'),
     escapeCell(e.razoesImpedimento || ''),
     escapeCell(e.remanejamentoVereador || e.vereador),
@@ -98,7 +96,6 @@ export function exportToExcel(
   const includeExecucao = exercicio !== '2025';
   const finalFilename = filename || `emendas-impositivas-uba-${exercicio}.xls`;
   const totalPrevisto = emendas.reduce((acc, e) => acc + e.valorPrevisto, 0);
-  const totalRCL = emendas.reduce((acc, e) => acc + e.receitaCorrenteLiquida, 0);
 
   let html = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
@@ -146,7 +143,6 @@ export function exportToExcel(
             <th>Ficha Anulação</th>
             <th>Nova Ficha</th>
             <th>Valor Previsto</th>
-            <th>Receita Corrente Líquida (RCL)</th>
             <th>Impedimento Técnico</th>
             <th>Razões do Impedimento</th>
             <th class="rem">Remanejamento: Autor</th>
@@ -179,7 +175,6 @@ export function exportToExcel(
         <td class="center">${e.fichaAnulacao || '-'}</td>
         <td class="center">${e.novaFicha || '-'}</td>
         <td class="currency">${e.valorPrevistoFormatado}</td>
-        <td class="currency">${e.receitaCorrenteLiquidaFormatada}</td>
         <td class="center">${e.temImpedimentoTecnico ? 'SIM' : 'NÃO'}</td>
         <td>${e.razoesImpedimento || '-'}</td>
         <td>${e.remanejamentoVereador || e.vereador}</td>
@@ -200,7 +195,6 @@ export function exportToExcel(
         <tr class="total-row">
           <td colspan="11">TOTAL GERAL CONSOLIDADO (${emendas.length} emendas)</td>
           <td class="currency">${formatCurrency(totalPrevisto)}</td>
-          <td class="currency">${formatCurrency(totalRCL)}</td>
           <td colspan="${includeExecucao ? 12 : 11}"></td>
         </tr>
       </tbody>
